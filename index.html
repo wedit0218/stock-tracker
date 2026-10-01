@@ -7890,7 +7890,6 @@ async function fetchAllPrices() {
     }
   } catch(e) { console.warn('首批失敗:', e.message); }
 
-  showProgress('更新 VIX / 法人...', 20);
 
   // Step 1b: 大盤指數（備援）+ VIX + 法人
   setTimeout(async () => {
