@@ -4668,7 +4668,7 @@ function buildCard(s,catKey,idx){
         <i class="ti ti-chevron-down chev" id="cv-${id}"></i>
       </div>
     </div>
-    ${isWK(catKey) && !isTK(catKey) && !DETAIL_CODE ? `<div style="padding:4px 12px 6px;display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--t3);" onclick="event.stopPropagation()">提醒：${alertChips(s.code, s.name)}</div>` : ''}
+    ${isWK(catKey) && !isTK(catKey) && !DETAIL_CODE ? `<div style="padding:4px 12px 6px;display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--t3);" onclick="event.stopPropagation()">提醒：${typeof alertChips === 'function' ? alertChips(s.code, s.name) : `<span class="al-chips" data-al="${s.code}"></span>`}</div>` : ''}
     ${fundBarHtml}
     <div class="mini-chart-wrap" id="mini-${id}" onclick="event.stopPropagation();toggleCard('${id}','${p.replace(/,/g,'')}','${d}','${s.code}')">
       <canvas class="mini-canvas" id="mc-${id}"></canvas>
@@ -4976,7 +4976,7 @@ function initDetailView(code) {
       <span class="dt-bar-note" id="dtNote">資料載入中…</span>
       <span style="flex:1"></span>
       ${canPlace ? `<button class="btn btn-xs" onclick="dtAllowScreens()" title="允許後，之後開啟會直接出現在這台螢幕">📺 固定在這台螢幕</button>` : ''}
-      <span style="display:inline-flex;align-items:center;gap:6px;">${alertChips(code, info.name, true).replace('class="al-chips"', 'class="al-chips" data-big="1"')}<span id="dtAlSt" style="font-size:12px;color:var(--t3);"></span></span>
+      <span style="display:inline-flex;align-items:center;gap:6px;">${typeof alertChips === 'function' ? alertChips(code, info.name, true).replace('class="al-chips"', 'class="al-chips" data-big="1"') : `<span class="al-chips" data-al="${code}" data-big="1"></span>`}<span id="dtAlSt" style="font-size:12px;color:var(--t3);"></span></span>
       <button class="btn btn-xs" onclick="loadDetailSignals('${code}', true)" title="重新抓取 K 棒與法人資料">🔄 重新抓取</button>
     </div>
     <div class="dt-card">${buildCard({ code, name: info.name, mkt: info.mkt }, WATCH_KEY, idx)}</div>
@@ -13808,7 +13808,7 @@ function alertHitsHtml(big) {
 }
 function alertUI() {
   // 卡片上的按鈕重畫
-  document.querySelectorAll('.al-chips[data-al]').forEach(el => { const code = el.dataset.al; el.outerHTML = alertChips(code, (ALERT.list[code] || {}).name || '', el.dataset.big === '1'); });
+  document.querySelectorAll('.al-chips[data-al]').forEach(el => { const code = el.dataset.al; const big = el.dataset.big === '1'; let h = alertChips(code, (ALERT.list[code] || {}).name || '', big); if (big) h = h.replace('class="al-chips"', 'class="al-chips" data-big="1"'); el.outerHTML = h; });
   const dst = document.getElementById('dtAlSt'); if (dst && typeof DETAIL_CODE !== 'undefined' && DETAIL_CODE) dst.textContent = alertStatusTxt(DETAIL_CODE);
   if (document.body.classList.contains('m-mode')) { try { if (M.page === 'home' || M.page === 'watch') mRender(); } catch(e) {} return; }
   // 電腦：右下角提醒卡（同一天關掉就不再跳）
