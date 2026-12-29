@@ -6352,7 +6352,7 @@ function renderHold() {
       <input id="hdBuyDate" class="fg" style="width:140px;margin:0;" type="date" value="${e && e.buyDate ? e.buyDate : _ymd(new Date())}" title="買進日（算持有天數）">
       <button class="btn btn-p" onclick="hdAdd()">${_hdEdit >= 0 ? '儲存' : '加入'}</button>${_hdEdit >= 0 ? '<button class="btn" onclick="_hdEdit=-1;renderHold()">取消</button>' : ''}
       <span style="color:var(--t3);font-size:12px;">股數照券商 App（8,000 股＝8 張）｜只存在這台電腦的瀏覽器</span>
-      <span style="flex:1"></span><button class="btn" style="border-color:#d48cf0;color:#d48cf0;" onclick="hdImpToggle()">📥 匯入投資明細${hdLastImpTxt()}</button></div>
+      <span style="flex:1"></span><button class="btn" style="border-color:#7b9cff;color:#7b9cff;margin-right:8px;" onclick="pfOpen()" title="長期／波段兩本帳、問題點、賣出後追蹤">📊 績效分析</button><button class="btn" style="border-color:#d48cf0;color:#d48cf0;" onclick="hdImpToggle()">📥 匯入投資明細${hdLastImpTxt()}</button></div>
     <div id="hdImp" style="display:${_hdImpOpen ? 'block' : 'none'};border:1px solid #d48cf0;border-radius:10px;padding:10px 12px;margin:8px 0;">
       <div style="font-size:13px;margin-bottom:6px;">把券商 email 的「投資明細」整封文字貼進來（或選 .txt 檔）。會讀：<b>庫存（現股、融資張數）、信用維持率（每筆融資的買價與融資金額）、整戶維持率</b>、當天成交（用來更新現股均價）。只存在這台電腦。</div>
       <textarea id="hdImpTxt" class="fg" style="width:100%;height:110px;margin:0;font-size:12px;" placeholder="以下是集保帳號……的投資明細">${_hdImpTxt || ''}</textarea>
@@ -6523,7 +6523,7 @@ function hdMakeTrade(h, qty, sell, date) {
   const buy = h.avg || 0, cb = buy * (1 + 0.001425), cs = sell * (1 - 0.001425 - 0.003), net = cb ? +((cs / cb - 1) * 100).toFixed(2) : null;
   const days = h.buyDate ? Math.round((new Date(date) - new Date(h.buyDate)) / 864e5) : null;
   const own = h.type === 'margin' && h.ratio ? +((cs - cb) / (cb * (1 - h.ratio)) * 100).toFixed(1) : null;
-  return { code: h.code, src: h.src || 'self', srcTxt: h.srcTxt || '', type: h.type, buyDate: h.buyDate || '', sellDate: date, qty, buy, sell: +sell, net, own, days, pl: Math.round((cs - cb) * qty), acct: h.acct || '' };
+  return { code: h.code, src: h.src || 'self', srcTxt: h.srcTxt || '', type: h.type, buyDate: h.buyDate || '', sellDate: date, qty, buy, sell: +sell, net, own, days, pl: Math.round((cs - cb) * qty), acct: h.acct || '', lt: !!h.lt };
 }
 function hdSellRow(i) { _hdSell = _hdSell === i ? -1 : i; renderHold(); }
 function hdSellForm(h, i, px) {
@@ -13821,9 +13821,193 @@ function alertUI() {
 setTimeout(() => { if (!/[?&]detail=/.test(location.search)) alertLoad(false); else alertLoad(false); }, 2500);
 </script>
 
+<!-- ══ v4.63 績效分析（長期／波段兩本帳、問題點、賣出後追蹤、買回一輪）══ -->
+<style>
+#pfView { position: fixed; inset: 0; z-index: 9990; background: #0b0d14; overflow-y: auto; display: none; color: #e8eaf2; font-size: 15px; }
+#pfView.show { display: block; }
+.pf-wrap { max-width: 1180px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 60px; }
+.pf-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.pf-top b { font-size: 19px; }
+.pf-btn { background: #1b2030; border: 1px solid #2c3245; color: #ccd; border-radius: 8px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
+.pf-banner { border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; background: linear-gradient(120deg,#7b5cff 0%,#2ea0ff 60%,#22d07a 100%); color: #fff; display: flex; align-items: center; gap: 12px; }
+.pf-banner .t1 { font-size: 20px; font-weight: 900; } .pf-banner .t2 { font-size: 12.5px; opacity: .95; margin-top: 2px; }
+.pf-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 860px) { .pf-cols { grid-template-columns: 1fr; } }
+.pf-sec { background: #151926; border: 1px solid #232a3c; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.pf-sec h3 { margin: 0 0 10px; font-size: 16.5px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pf-sec h3 small { font-size: 12px; color: #8890a8; font-weight: 400; }
+.pf-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pf-kpi { background: #1b2030; border-radius: 10px; padding: 9px 10px; }
+.pf-kpi .l { font-size: 12px; color: #8890a8; } .pf-kpi .v { font-size: 18px; font-weight: 800; margin-top: 2px; } .pf-kpi .s { font-size: 11.5px; color: #8890a8; margin-top: 1px; }
+.pf-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 2px; border-bottom: 1px solid #222838; }
+.pf-row:last-child { border-bottom: 0; }
+.pf-row .n { font-weight: 700; } .pf-row .s { font-size: 12px; color: #8890a8; margin-top: 2px; }
+.pf-row .r { text-align: right; white-space: nowrap; }
+.pf-up { color: #ff4d4d; } .pf-dn { color: #00c853; } .pf-fl { color: #aab; }
+.pf-issue { display: flex; gap: 10px; padding: 9px 10px; border-radius: 10px; margin-bottom: 8px; background: #1b2030; border-left: 4px solid #ffb020; }
+.pf-issue.ok { border-left-color: #22d07a; } .pf-issue.bad { border-left-color: #ff4d4d; }
+.pf-issue .i { font-size: 20px; } .pf-issue .t { font-weight: 700; } .pf-issue .d { font-size: 12.5px; color: #aab; margin-top: 2px; line-height: 1.5; }
+.pf-tag { font-size: 11px; border-radius: 5px; padding: 0 5px; margin-left: 5px; border: 1px solid #3a4256; color: #aab; font-weight: 400; }
+.pf-empty { text-align: center; color: #8890a8; padding: 16px 6px; font-size: 14px; }
+.pf-form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.pf-form input, .pf-form select { background: #0f121b; border: 1px solid #2c3245; color: #e8eaf2; border-radius: 6px; padding: 5px 8px; font-size: 14px; }
+</style>
+<div id="pfView"></div>
+<script>
+// ══ 績效分析 ══════════════════════════════════════════════════════
+//  資料：我的持股（my_holdings）＋賣出紀錄（my_trades）＋股利登錄（my_divs）；全部在本機算，不打 GAS
+//  只有「賣出後追蹤」會跟 GAS 讀已賣股票的 K 棒（一次最多 40 檔，存在本機半天）
+const pfC = v => v > 0 ? 'pf-up' : v < 0 ? 'pf-dn' : 'pf-fl';
+const pfN = v => v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : '') + Math.round(v).toLocaleString();
+const pfA = v => v == null || !isFinite(v) ? '—' : Math.round(v).toLocaleString();
+const pfP = (v, d = 1) => v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : '') + v.toFixed(d) + '%';
+const pfNm = code => { try { const f = findStockInfo(code); return f && f.name && f.name !== code ? f.name : code; } catch(e) { return code; } };
+const pfDays = (a, b) => { const x = Date.parse(String(a).replace(/\//g, '-')), y = Date.parse(String(b).replace(/\//g, '-')); return isFinite(x) && isFinite(y) ? Math.round((y - x) / 864e5) : null; };
+function pfDivLoad() { try { return JSON.parse(localStorage.getItem('my_divs') || '[]'); } catch(e) { return []; } }
+function pfDivSave(a) { try { localStorage.setItem('my_divs', JSON.stringify(a)); } catch(e) {} }
+
+function pfOpen() {
+  let v = document.getElementById('pfView'); v.classList.add('show'); pfRender();
+  pfLoadAfter();   // 賣出後追蹤（背景讀 K 棒）
+}
+function pfClose() { document.getElementById('pfView').classList.remove('show'); }
+
+// ── 交易分類：交易當時有記 lt 就用；舊紀錄看這檔現在是不是長期持股
+function pfSplit() {
+  const H = hdLoad(), T = hdTrLoad(), ltNow = new Set(H.filter(h => h.lt).map(h => h.code));
+  const isLt = t => t.lt != null ? !!t.lt : ltNow.has(t.code);
+  return { H, T, ltH: H.filter(h => h.lt), swH: H.filter(h => !h.lt), ltT: T.filter(isLt), swT: T.filter(t => !isLt(t)) };
+}
+function pfPos(h) {   // 持股現況
+  const px = hdPx(h.code, h).px, cost = hdHasAvg(h) ? h.avg * h.shares : null, mv = px ? px * h.shares : null;
+  const own = cost == null ? null : (h.type === 'margin' ? cost - (h.loan || cost * (h.ratio || 0.6)) : cost);
+  const pl = mv != null && cost != null ? mv - cost : null;
+  return { px, cost, mv, own, pl, plp: pl != null && own ? pl / own * 100 : null };
+}
+function pfTradeStats(T) {
+  const W = T.filter(t => t.pl > 0), Lo = T.filter(t => t.pl <= 0), avg = (a, f) => a.length ? a.reduce((s, x) => s + (f(x) || 0), 0) / a.length : null;
+  const aw = avg(W, t => t.net), al = avg(Lo, t => t.net), wr = T.length ? W.length / T.length : null;
+  return { n: T.length, w: W.length, l: Lo.length, wr, aw, al, awD: avg(W, t => t.pl), alD: avg(Lo, t => t.pl),
+    pay: aw != null && al ? Math.abs(aw / al) : null, exp: wr != null ? wr * (aw || 0) + (1 - wr) * (al || 0) : null,
+    pl: T.reduce((s, t) => s + (t.pl || 0), 0), dW: avg(W.filter(t => t.days != null), t => t.days), dL: avg(Lo.filter(t => t.days != null), t => t.days) };
+}
+
+function pfRender() {
+  const v = document.getElementById('pfView'); if (!v) return;
+  const S = pfSplit(), D = pfDivLoad();
+  const lt = S.ltH.map(h => ({ h, ...pfPos(h) })), sw = S.swH.map(h => ({ h, ...pfPos(h) }));
+  const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0);
+  const ltP = lt.filter(x => x.px), ltMiss = lt.length - ltP.length;
+  const ltCost = sum(ltP, x => x.cost), ltMv = sum(ltP, x => x.mv), ltPl = sum(ltP, x => x.pl), ltDiv = sum(D, d => d.amt), ltReal = sum(S.ltT, t => t.pl);
+  const ltTot = ltPl + ltDiv + ltReal;
+  const st = pfTradeStats(S.swT), swOpen = sum(sw, x => x.pl);
+  const kpi = (l, v, s, cls) => `<div class="pf-kpi"><div class="l">${l}</div><div class="v ${cls || ''}">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+
+  // 長期持股
+  const ltHtml = `<div class="pf-sec"><h3>🌱 長期持股<small>${lt.length} 檔｜存股、領股利</small></h3>
+    <div class="pf-kpis">${kpi('投入成本', pfA(ltCost), ltMiss ? `${ltMiss} 檔沒報價未計入` : '')}${kpi('目前市值', pfA(ltMv))}${kpi('未實現損益', pfN(ltPl), ltCost ? pfP(ltPl / ltCost * 100) : '', pfC(ltPl))}
+      ${kpi('已領股利', pfN(ltDiv), `${D.length} 筆登錄`, pfC(ltDiv))}${kpi('已實現（賣出）', pfN(ltReal), `${S.ltT.length} 筆`, pfC(ltReal))}${kpi('總報酬', pfN(ltTot), ltCost ? pfP(ltTot / ltCost * 100) + '（含股利）' : '', pfC(ltTot))}</div>
+    <div style="margin-top:10px;">${lt.length ? lt.sort((a, b) => (b.pl || 0) - (a.pl || 0)).map(x => { const dv = sum(D.filter(d => d.code === x.h.code), d => d.amt), yrs = x.h.buyDate ? pfDays(x.h.buyDate, new Date().toISOString().slice(0, 10)) / 365 : null;
+      const tot = (x.pl || 0) + dv, ann = x.cost && yrs && yrs > 0.25 ? (Math.pow(1 + tot / x.cost, 1 / yrs) - 1) * 100 : null;
+      return `<div class="pf-row"><div><div class="n">${pfNm(x.h.code)} <span style="font-size:12px;color:#8890a8;font-weight:400;">${x.h.code}</span></div><div class="s">${x.px ? '' : '⚠ 沒報價（按 🔄 更新收盤價）｜'}${x.h.shares.toLocaleString()} 股｜均價 ${hdHasAvg(x.h) ? x.h.avg : '—'}${dv ? `｜股利 ${pfN(dv)}` : ''}${ann != null ? `｜年化 ${pfP(ann)}` : ''}</div></div>
+        <div class="r"><div class="${pfC(x.pl)}" style="font-weight:800;">${x.cost === 0 ? '股利配股' : pfN(x.pl)}</div><div class="${pfC(x.plp)}" style="font-size:12.5px;">${x.cost === 0 ? '零成本' : pfP(x.plp)}</div></div></div>`; }).join('') : '<div class="pf-empty">還沒有長期持股：在「我的持股」按 🌱 標記</div>'}</div>
+    <details style="margin-top:8px;"><summary style="cursor:pointer;color:#2ea0ff;font-size:14px;">＋ 登錄股利（現金股利，對帳單上沒有）</summary>
+      <div class="pf-form"><select id="pfDc">${S.H.map(h => `<option value="${h.code}">${h.code} ${pfNm(h.code)}</option>`).join('')}</select>
+        <input id="pfDd" type="date" value="${new Date().toISOString().slice(0, 10)}"><input id="pfDa" type="number" placeholder="金額（元）" style="width:120px;">
+        <button class="pf-btn" onclick="pfDivAdd()">加入</button></div>
+      ${D.length ? `<div style="margin-top:8px;">${D.slice().reverse().map((d, i) => `<div class="pf-row"><div><span class="n">${d.code} ${pfNm(d.code)}</span><div class="s">${d.date}</div></div><div class="r"><span class="pf-up">${pfN(d.amt)}</span> <button class="pf-btn" style="padding:2px 8px;" onclick="pfDivDel(${D.length - 1 - i})">刪</button></div></div>`).join('')}</div>` : ''}
+    </details></div>`;
+
+  // 波段
+  const swHtml = `<div class="pf-sec"><h3>📈 波段操作<small>已賣 ${st.n} 筆｜持有中 ${sw.length} 檔</small></h3>
+    <div class="pf-kpis">${kpi('已實現損益', pfN(st.pl), `${st.w} 賺／${st.l} 賠`, pfC(st.pl))}${kpi('勝率', st.wr == null ? '—' : Math.round(st.wr * 100) + '%', '', st.wr == null ? '' : st.wr >= 0.5 ? 'pf-up' : 'pf-dn')}${kpi('期望值（每筆）', pfP(st.exp, 2), '勝率×平均賺＋敗率×平均賠', pfC(st.exp))}
+      ${kpi('平均賺', pfP(st.aw), st.awD != null ? pfN(st.awD) + ' 元' : '', 'pf-up')}${kpi('平均賠', pfP(st.al), st.alD != null ? pfN(st.alD) + ' 元' : '', 'pf-dn')}${kpi('賺賠比', st.pay == null ? '—' : st.pay.toFixed(2), '平均賺 ÷ 平均賠，>1.5 佳', st.pay == null ? '' : st.pay >= 1.5 ? 'pf-up' : st.pay < 1 ? 'pf-dn' : '')}
+      ${kpi('持有中未實現', pfN(swOpen), '', pfC(swOpen))}${kpi('賺錢單平均持有', st.dW == null ? '—' : Math.round(st.dW) + ' 天')}${kpi('賠錢單平均持有', st.dL == null ? '—' : Math.round(st.dL) + ' 天', '', st.dL != null && st.dW != null && st.dL > st.dW * 1.3 ? 'pf-dn' : '')}</div></div>`;
+
+  v.innerHTML = `<div class="pf-wrap">
+    <div class="pf-top"><button class="pf-btn" onclick="pfClose()">‹ 返回</button><b>📊 績效分析</b><span style="flex:1"></span><button class="pf-btn" onclick="pfRender();pfLoadAfter(true)">🔄 重算</button></div>
+    <div class="pf-banner"><div style="font-size:30px;">📊</div><div><div class="t1">長期 × 波段 兩本帳</div><div class="t2">資料來自匯入的對帳單與賣出紀錄｜只存在這台裝置</div></div></div>
+    <div class="pf-cols"><div>${ltHtml}</div><div>${swHtml}${pfIssuesHtml(S, st, sw)}</div></div>
+    ${pfSrcHtml(S.swT)}
+    <div class="pf-sec" id="pfAfter"><h3>🔁 賣出後追蹤＋買回一輪<small>讀取中…</small></h3><div class="pf-empty">讀取已賣股票的 K 棒中…</div></div>
+  </div>`;
+  pfAfterRender();
+}
+
+// ── 問題點自動檢查
+function pfIssuesHtml(S, st, sw) {
+  const out = [], add = (lv, i, t, d) => out.push(`<div class="pf-issue ${lv}"><div class="i">${i}</div><div><div class="t">${t}</div><div class="d">${d}</div></div></div>`);
+  if (st.n < 3) add('', 'ℹ️', '賣出紀錄還太少', `目前 ${st.n} 筆，至少 5～10 筆後統計才有參考價值。每次有交易就匯入對帳單，賣出會自動記錄。`);
+  else {
+    if (st.alD != null && st.awD != null && Math.abs(st.alD) > st.awD) add('bad', '⚠️', '小賺大賠', `平均每筆賠 ${pfA(Math.abs(st.alD))} 元，比平均賺的 ${pfA(st.awD)} 元多。停損要更早、獲利單可以抱久一點（照均線出場）。`);
+    else add('ok', '✅', '賺賠金額健康', `平均每筆賺 ${pfA(st.awD)} 元，比平均賠的 ${pfA(Math.abs(st.alD || 0))} 元多。`);
+    if (st.dL != null && st.dW != null && st.dL > st.dW * 1.3) add('bad', '⏳', '賠錢單抱太久', `賠錢單平均抱 ${Math.round(st.dL)} 天，賺錢單只抱 ${Math.round(st.dW)} 天：常見的「賺一點就跑、賠了捨不得砍」。`);
+    if (st.exp != null && st.exp <= 0) add('bad', '📉', '期望值是負的', `每筆平均 ${pfP(st.exp, 2)}：照現在的做法長期會虧，先找出最常賠的來源或型態。`);
+    const big = S.swT.filter(t => t.net != null && t.net <= -10);
+    if (big.length) add('bad', '💥', `單筆大虧 ${big.length} 筆（≤ −10%）`, big.slice(-4).map(t => `${t.code} ${pfNm(t.code)} ${pfP(t.net)}（${t.sellDate}）`).join('、') + '：守 10% 停損或跌破月線出場，能避免這種單。');
+    const mg = S.swT.filter(t => t.type === 'margin'), cs = S.swT.filter(t => t.type !== 'margin');
+    if (mg.length >= 2 && cs.length >= 2) { const a = pfTradeStats(mg), b = pfTradeStats(cs); add(a.exp < b.exp ? 'bad' : 'ok', '💳', `融資 vs 現股`, `融資 ${mg.length} 筆勝率 ${Math.round(a.wr * 100)}%、期望值 ${pfP(a.exp, 2)}｜現股 ${cs.length} 筆勝率 ${Math.round(b.wr * 100)}%、期望值 ${pfP(b.exp, 2)}${a.exp < b.exp ? '：融資表現較差，槓桿放大了虧損' : ''}`); }
+  }
+  const late = sw.filter(x => x.plp != null && x.plp <= -10);
+  if (late.length) add('bad', '🧯', `持有中虧損超過 10%：${late.length} 檔`, late.map(x => `${x.h.code} ${pfNm(x.h.code)} ${pfP(x.plp)}`).join('、') + '：對照你的停損規則，是否該處理？');
+  const callN = sw.filter(x => x.h.type === 'margin' && x.mv && x.cost && x.mv / (x.cost * (x.h.ratio || 0.6)) * 100 < 140);
+  if (callN.length) add('bad', '🚨', `融資維持率低於 140%：${callN.length} 檔`, callN.map(x => `${x.h.code} ${pfNm(x.h.code)}`).join('、') + '：接近追繳（130%），照持股原則先提升維持率或減碼。');
+  return `<div class="pf-sec"><h3>🩺 問題點自動檢查<small>依你的賣出紀錄與持股</small></h3>${out.join('')}</div>`;
+}
+// ── 進場來源比較
+function pfSrcHtml(T) {
+  if (!T.length) return '';
+  const g = {}; T.forEach(t => { const k = t.src || 'self'; (g[k] = g[k] || []).push(t); });
+  return `<div class="pf-sec"><h3>🧭 哪種來源比較準<small>波段已賣出</small></h3>${Object.entries(g).sort((a, b) => b[1].length - a[1].length).map(([k, a]) => { const s = pfTradeStats(a); let nm = k; try { nm = hdSrcName(k); } catch(e) {}
+    return `<div class="pf-row"><div><div class="n">${nm}</div><div class="s">${s.n} 筆｜${s.w} 賺 ${s.l} 賠｜平均賺 ${pfP(s.aw)}／平均賠 ${pfP(s.al)}</div></div><div class="r"><div class="${s.wr >= 0.5 ? 'pf-up' : 'pf-dn'}" style="font-weight:800;">勝率 ${Math.round(s.wr * 100)}%</div><div class="${pfC(s.pl)}" style="font-size:12.5px;">${pfN(s.pl)} 元</div></div></div>`; }).join('')}</div>`;
+}
+
+// ── 賣出後追蹤＋買回一輪（K 棒存本機半天）
+let _pfBars = null;
+async function pfLoadAfter(force) {
+  const T = hdTrLoad(); const codes = [...new Set(T.map(t => t.code))].slice(-40);
+  if (!codes.length) { _pfBars = {}; pfAfterRender(); return; }
+  try { const c = JSON.parse(localStorage.getItem('pf_bars') || 'null'); if (!force && c && Date.now() - c.ts < 12 * 3600e3 && codes.every(x => c.bars[x])) { _pfBars = c.bars; pfAfterRender(); return; } } catch(e) {}
+  try {
+    const r = await fetch(`${GAS_URL}?action=ohlc&codes=${codes.join(',')}&days=250`, { signal: createAbortSignal(40000) }); const d = await r.json();
+    _pfBars = {}; codes.forEach(c => { _pfBars[c] = ((d.ohlc || {})[c] || []).filter(b => b && b.c > 0).map(b => [String(b.date).replace(/\//g, '-'), +b.c]); });
+    try { localStorage.setItem('pf_bars', JSON.stringify({ ts: Date.now(), bars: _pfBars })); } catch(e) {}
+  } catch(e) { _pfBars = _pfBars || {}; }
+  pfAfterRender();
+}
+function pfAfterRender() {
+  const box = document.getElementById('pfAfter'); if (!box || !_pfBars) return;
+  const T = hdTrLoad(), H = hdLoad(); if (!T.length) { box.innerHTML = '<h3>🔁 賣出後追蹤＋買回一輪</h3><div class="pf-empty">還沒有賣出紀錄</div>'; return; }
+  const after = (t, n) => { const b = _pfBars[t.code] || []; const i = b.findIndex(x => x[0] > String(t.sellDate).replace(/\//g, '-')); if (i < 0 || !b[i + n - 1]) return null; return (b[i + n - 1][1] / t.sell - 1) * 100; };
+  const now = t => { const b = _pfBars[t.code] || [], h = H.find(x => x.code === t.code); const px = h ? hdPx(h.code, h).px : (b.length ? b[b.length - 1][1] : null); return px ? (px / t.sell - 1) * 100 : null; };
+  const rows = T.slice().sort((a, b) => String(b.sellDate).localeCompare(String(a.sellDate))).slice(0, 40).map(t => {
+    const a5 = after(t, 5), a20 = after(t, 20), a60 = after(t, 60), nw = now(t), ref = a20 != null ? a20 : nw;
+    const verdict = ref == null ? '' : ref >= 10 ? '<span class="pf-tag" style="color:#ffb020;border-color:#ffb020;">賣太早</span>' : ref <= -5 ? '<span class="pf-tag" style="color:#22d07a;border-color:#22d07a;">賣對了</span>' : '<span class="pf-tag">持平</span>';
+    // 買回一輪：這檔現在又在持股裡，而且買進日在賣出日之後（或沒記日期）
+    const h = H.find(x => x.code === t.code && (!x.buyDate || String(x.buyDate) >= String(t.sellDate)));
+    let round = '';
+    if (h && hdHasAvg(h) && h.avg > 0) { const p = pfPos(h), diff = (h.avg / t.sell - 1) * 100;
+      round = `<div class="s">🔁 買回：均價 ${h.avg}（${diff <= 0 ? `比賣價低 ${Math.abs(diff).toFixed(1)}%，低接成功` : `比賣價高 ${diff.toFixed(1)}%，追回成本更高`}）｜這一輪合計 <b class="${pfC((t.pl || 0) + (p.pl || 0))}">${pfN((t.pl || 0) + (p.pl || 0))}</b> 元（賣出 ${pfN(t.pl)}＋持有中 ${pfN(p.pl)}）</div>`; }
+    return `<div class="pf-row" style="align-items:flex-start;"><div><div class="n">${t.code} ${pfNm(t.code)}${verdict}</div><div class="s">${t.sellDate} 賣 ${t.sell}｜當時 ${pfP(t.net)}（${pfN(t.pl)} 元）</div>
+      <div class="s">賣後 5 日 <span class="${pfC(a5)}">${pfP(a5)}</span>｜20 日 <span class="${pfC(a20)}">${pfP(a20)}</span>｜60 日 <span class="${pfC(a60)}">${pfP(a60)}</span></div>${round}</div>
+      <div class="r"><div style="font-size:11.5px;color:#8890a8;">到現在</div><div class="${pfC(nw)}" style="font-weight:800;">${pfP(nw)}</div></div></div>`;
+  });
+  const ev = T.map(t => after(t, 20)).filter(x => x != null), early = ev.filter(x => x >= 10).length, right = ev.filter(x => x <= -5).length;
+  box.innerHTML = `<h3>🔁 賣出後追蹤＋買回一輪<small>最近 ${rows.length} 筆｜看賣後 20 日：≥ +10% 算賣太早、≤ −5% 算賣對</small></h3>
+    ${ev.length ? `<div class="pf-kpis" style="margin-bottom:8px;"><div class="pf-kpi"><div class="l">賣太早</div><div class="v" style="color:#ffb020;">${early} 筆</div></div><div class="pf-kpi"><div class="l">賣對了</div><div class="v pf-dn">${right} 筆</div></div><div class="pf-kpi"><div class="l">賣後 20 日平均</div><div class="v ${pfC(ev.reduce((a, b) => a + b, 0) / ev.length)}">${pfP(ev.reduce((a, b) => a + b, 0) / ev.length)}</div></div></div>` : ''}
+    ${rows.join('')}`;
+}
+function pfDivAdd() {
+  const c = document.getElementById('pfDc').value, d = document.getElementById('pfDd').value, a = parseFloat(document.getElementById('pfDa').value);
+  if (!c || !(a > 0)) { alert('請選股票並填金額'); return; }
+  const D = pfDivLoad(); D.push({ code: c, date: d, amt: Math.round(a) }); pfDivSave(D); pfRender();
+}
+function pfDivDel(i) { const D = pfDivLoad(); if (!D[i] || !confirm(`刪除 ${D[i].code} ${D[i].date} 的股利 ${D[i].amt}？`)) return; D.splice(i, 1); pfDivSave(D); pfRender(); }
+</script>
+
 <!-- ══ v4.60 手機版（螢幕窄自動切換；電腦版完全不動）══ -->
 <style>
-body.m-mode > *:not(#mApp):not(.theme-overlay):not(.toast):not(#saveToast):not(script):not(style) { display: none !important; }
+body.m-mode > *:not(#mApp):not(.theme-overlay):not(.toast):not(#saveToast):not(#pfView):not(script):not(style) { display: none !important; }
 body.m-mode { overflow: auto; background: #0b0d14; }
 #mApp { display: none; }
 body.m-mode #mApp { display: block; max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 14px) 10px 84px; font-size: 15px; color: #e8eaf2; }
@@ -13947,7 +14131,8 @@ function mHome() {
     ['📈', '做多股', 'linear-gradient(135deg,#ff8a3d,#d0501a)', "mGo('watch','long')"],
     ['📉', '做空股', 'linear-gradient(135deg,#3dd6c0,#13907e)', "mGo('watch','short')"],
     ['⭐', '觀察個股', 'linear-gradient(135deg,#ffd23d,#d09a0a)', "mGo('watch','watch')"],
-    ['🎯', '多空選股', 'linear-gradient(135deg,#ff6fae,#c02a6c)', "mGo('screen')"]
+    ['🎯', '多空選股', 'linear-gradient(135deg,#ff6fae,#c02a6c)', "mGo('screen')"],
+    ['📊', '績效分析', 'linear-gradient(135deg,#7b5cff,#2ea0ff)', "pfOpen()"]
   ];
   const scr = [['long', '做多'], ['short', '做空'], ['pat', '三線多頭'], ['rb', '止跌反彈'], ['tr', '投信作帳'], ['mc', '均線集結']];
   return `<div class="m-banner"><div class="m-logo">🧭</div><div><div class="t1">男芬難捨 選股指南</div><div class="t2">每晚收盤後自動更新｜資料日 ${mEsc((ix && ix.d) || '—')}</div></div></div>
@@ -14038,7 +14223,7 @@ function mScreen() {
 
 // ══ 匯出（電腦）／匯入（手機）：用檔案帶，不經過 GAS ══
 const M_KEYS_BASE = ['twse_watchlist', 'twse_watch_groups', 'twse_themes', 'trust_opt'];
-const M_KEYS_HOLD = ['my_holdings', 'my_hold_accts', 'my_hold_rules', 'my_trades'];
+const M_KEYS_HOLD = ['my_holdings', 'my_hold_accts', 'my_hold_rules', 'my_trades', 'my_divs'];
 function mExport() {
   const withHold = confirm('匯出手機用資料：\n\n要不要一起帶「我的持股、對帳單、持股原則、交易紀錄」？\n\n按「確定」＝一起帶\n按「取消」＝只帶觀察清單、分組、產業類別');
   const o = { _type: 'stock-tracker-mobile', _date: new Date().toISOString().slice(0, 10), data: {} };
@@ -14066,7 +14251,7 @@ function mImportPick() {
   if (n) setTimeout(() => { try { saveToast(`🧹 手機上已移除 ${n} 檔加入超過 45 天的觀察個股`, true, 6000); } catch(e) {} }, 1500);
   // 股價抓完後重畫（首頁價格）
   let last = '';
-  setInterval(() => { try { const m = loadPriceMeta(); const s = m ? m.ts + '' : ''; if (s && s !== last) { last = s; if (['heat', 'theme', 'watch'].includes(M.page) || M.page === 'home') mRender(); } } catch(e) {} }, 4000);
+  setInterval(() => { try { const m = loadPriceMeta(); const s = (m ? m.ts + '' : '') + '|' + ((JSON.parse(localStorage.getItem('twse_index') || 'null') || {}).ts || '') + '|' + ((JSON.parse(localStorage.getItem('twse_market') || 'null') || {}).date || ''); if (s && s !== last) { last = s; if (['heat', 'theme', 'watch'].includes(M.page) || M.page === 'home') mRender(); } } catch(e) {} }, 4000);
 })();
 </script>
 
