@@ -13743,7 +13743,7 @@ async function fetchAllPrices(force = false, onlyCodes = null) {
 body.m-mode > *:not(#mApp):not(.theme-overlay):not(.toast):not(#saveToast):not(script):not(style) { display: none !important; }
 body.m-mode { overflow: auto; background: #0b0d14; }
 #mApp { display: none; }
-body.m-mode #mApp { display: block; max-width: 640px; margin: 0 auto; padding: 0 10px 84px; font-size: 15px; color: #e8eaf2; }
+body.m-mode #mApp { display: block; max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 14px) 10px 84px; font-size: 15px; color: #e8eaf2; }
 .m-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 2px 8px; }
 .m-top b { font-size: 18px; }
 .m-ibtn { background: none; border: 1px solid #2c3245; color: #aab; border-radius: 8px; padding: 4px 8px; font-size: 12px; }
@@ -13782,6 +13782,9 @@ body.m-mode #mApp { display: block; max-width: 640px; margin: 0 auto; padding: 0
 .m-back { background: none; border: 0; color: #2ea0ff; font-size: 15px; padding: 10px 0; }
 body.m-mode .theme-overlay .mk-grid { grid-template-columns: 1fr !important; }
 body.m-mode .theme-overlay { font-size: 14px; }
+/* 手機頂部留黑：時間、電量那一條不要擋到內容 */
+body.m-mode::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: #0b0d14; z-index: 100000; }
+body.m-mode .theme-overlay { padding-top: env(safe-area-inset-top, 0px) !important; box-sizing: border-box; }
 </style>
 <div id="mApp"></div>
 <script>
