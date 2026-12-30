@@ -284,6 +284,13 @@ html.detail-mode .code{cursor:default;}
 .mk-evt-stop{border-left:3px solid #ff9f43;}
 .mk-evt-bottom{border-left:3px solid var(--up);}
 .mk-evt-normal{border-left:3px solid #4fc3f7;}
+.mk-evt-gapbull{border-left:4px solid #00c853;background:rgba(0,200,83,.10);font-weight:700;}
+.mk-evt-gapbear{border-left:4px solid #ff4d4d;background:rgba(255,77,77,.10);font-weight:700;}
+.mk-evt-gapnew{border-left:3px solid #b06cff;}
+.mk-card.mk-strong-bull{border:2px solid #00c853;box-shadow:0 0 14px rgba(0,200,83,.45);animation:mkPulse 1.6s ease-in-out infinite;}
+.mk-card.mk-strong-bear{border:2px solid #ff4d4d;box-shadow:0 0 14px rgba(255,77,77,.45);animation:mkPulse 1.6s ease-in-out infinite;}
+@keyframes mkPulse{50%{box-shadow:0 0 2px rgba(255,255,255,.1);}}
+.mk-gapban{margin:10px 0 0;padding:12px 16px;border-radius:10px;font-size:16px;font-weight:800;line-height:1.5;}
 .mk-evt-short{border-left:3px solid #ff9f43;background:rgba(255,159,67,.06);}
 .mk-evt-long{border-left:3px solid #ff4d4d;background:rgba(255,77,77,.08);}
 .mk-evt-clear{border-left:3px solid #4fc3f7;}
@@ -5763,6 +5770,7 @@ function renderMarket() {
   const cards = [
     L.plan ? card(L.plan.title || '觀察劇本', 'ti-target-arrow', L.plan) : '',
     L.val ? card('估值與關卡', 'ti-scale', L.val, L.val.table ? `<table class="mk-vt"><tr><th>2027 獲利成長</th>${L.val.table.bases.map(x => `<th>年底 ${fi(x)} 起算</th>`).join('')}</tr>${L.val.table.rows.map(r => `<tr><td>${r[0]} ${r[1]}%</td>${r.slice(2).map(v => `<td>${fi(v)}</td>`).join('')}</tr>`).join('')}</table><div style="font-size:11.5px;color:var(--t4);margin-top:3px;">${L.val.source || ''}｜假設本益比不變，僅供參考</div>` : '') : '',
+    L.gap ? card(L.gap.title || '缺口觀察', 'ti-arrows-split', L.gap).replace('class="mk-card"', `class="mk-card${L.gap.strong ? ' mk-strong-' + L.gap.strong : ''}"`) : '',
     L.trade ? card('個股操作節奏', 'ti-arrows-up-down', L.trade) : '',
     card('價格支撐', 'ti-shield', L.price),
     card('量價關係', 'ti-chart-bar', L.volume),
@@ -5791,6 +5799,7 @@ function renderMarket() {
     ${posGaugeHtml(m.position)}
     ${mkStanceHtml(m.stance)}
     ${mkForeign3Html(m.foreign3)}
+    ${L.gap && L.gap.strong ? `<div class="mk-gapban" style="${L.gap.strong === 'bull' ? 'background:rgba(0,200,83,.15);border:2px solid #00c853;color:#4dff9a;' : 'background:rgba(255,77,77,.15);border:2px solid #ff4d4d;color:#ff7a7a;'}">${L.gap.title}：${L.gap.text.split('｜').slice(0, 2).join('｜')}</div>` : ''}
     ${mkChgHtml}
     <div class="mk-grid">${cards}</div>
     ${(m.trades || []).length ? `<div class="mk-sec" style="margin-top:14px;">操作節奏歷次訊號（以加權指數計算，僅供參考）<span class="mk-legend">${m.tradeRule || ''}</span></div>
@@ -14140,6 +14149,7 @@ function mHome() {
     <div class="m-sec"><h3>台股指數 <small>${mEsc((ix && ix.d) || '')}</small></h3>
       ${t ? `<div class="m-row" onclick="mMarket()"><div class="l"><div class="n">加權指數</div></div><div class="r"><span class="p ${mCls(t.change)}" style="font-size:20px;">${(+t.price).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span> <span class="${mCls(t.change)}">${t.change >= 0 ? '▲' : '▼'}${Math.abs(t.change || 0).toFixed(2)}（${mEsc(t.pct)}%）</span></div></div>` : '<div class="m-empty">還沒有指數資料，稍等一下會自動抓</div>'}
       ${mk && mk.tl ? `<div class="m-note" style="margin:6px 4px 0;">趨勢燈：<b>${mEsc(mk.tl.label || mk.tl.stage || '')}</b>${mk.tl.advice ? '｜' + mEsc(mk.tl.advice) : ''}</div>` : ''}</div>
+    ${mk && mk.lights && mk.lights.gap && mk.lights.gap.strong ? `<div class="m-sec" style="border:2px solid ${mk.lights.gap.strong === 'bull' ? '#00c853' : '#ff4d4d'};" onclick="mMarket()"><h3><span style="color:${mk.lights.gap.strong === 'bull' ? '#4dff9a' : '#ff7a7a'};">${mEsc(mk.lights.gap.title)}</span><small>${mEsc(mk.date || '')}</small></h3><div style="font-size:14px;line-height:1.6;">${mEsc(mk.lights.gap.text.split('｜').slice(0, 2).join('｜'))}</div></div>` : ''}
     ${(typeof ALERT !== 'undefined' && ALERT.res && ALERT.res.hits && ALERT.res.hits.length) ? `<div class="m-sec" style="border-color:#ffb020;"><h3><span style="color:#ffb020;">🔔 個股提醒</span><small>${mEsc(ALERT.res.date)}</small></h3>${alertHitsHtml(true)}</div>` : ''}
     <div class="m-sec"><h3>多空選股</h3><div class="m-tabs" style="flex-wrap:wrap;">${scr.map(([k, t]) => `<button onclick="mGo('screen','${k}')">${t}</button>`).join('')}</div></div>`;
 }
