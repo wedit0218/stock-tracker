@@ -14131,13 +14131,13 @@ async function mLoad(action, key, listGetter) {
   return d;
 }
 
-// ── 觀察個股：超過 45 天自動移除（只在手機上執行，不動電腦的資料）
+// ── 觀察個股超過 45 天、做多／做空名單超過 7 天自動移除（只在手機上執行，不動電腦的資料）
 function mPruneWatch() {
-  const lim = Date.now() - 45 * 864e5, old = s => { if (!s) return false; const t = Date.parse(String(s).replace(/\//g, '-')); return isFinite(t) && t < lim; };
+  const old = (s, days = 45) => { if (!s) return false; const t = Date.parse(String(s).replace(/\//g, '-')); return isFinite(t) && t < Date.now() - days * 864e5; };
   let n = 0;
   try {
     const W = STOCKS[WATCH_KEY].stocks, keep = W.filter(x => !old(x.addedAt)); n += W.length - keep.length; STOCKS[WATCH_KEY].stocks = keep; saveWatchList();
-    WG.forEach(([id]) => { const k = WGK(id); if (!STOCKS[k]) return; const L = STOCKS[k].stocks, kp = L.filter(x => !old(x.addedAt)); n += L.length - kp.length; STOCKS[k].stocks = kp; });
+    WG.forEach(([id]) => { const k = WGK(id); if (!STOCKS[k]) return; const L = STOCKS[k].stocks, kp = L.filter(x => !old(x.addedAt, id === 'long' || id === 'short' ? 7 : 45)); n += L.length - kp.length; STOCKS[k].stocks = kp; });
     saveWG();
   } catch(e) {}
   return n;
@@ -14257,13 +14257,28 @@ function mTheme() {
 }
 
 // ── 觀察個股：做多／做空／觀察
+// 做多／做空名單：從觀察清單加入、移出（使用者 12/31）
+function mWg(id, code, on) {
+  const L = STOCKS[WGK(id)].stocks, i = L.findIndex(x => x.code === code);
+  if (on && i < 0) { const W = STOCKS[WATCH_KEY].stocks.find(x => x.code === code) || {}, info = findStockInfo(code), d = new Date();
+    L.unshift({ code, name: W.name || info.name, mkt: W.mkt || info.mkt, note: '', addedAt: `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}` }); }
+  else if (!on && i >= 0) L.splice(i, 1);
+  saveWG(); const y = window.scrollY; mRender(); window.scrollTo(0, y);
+}
+// 還剩幾天自動移除
+function mDaysLeft(s) { const t = Date.parse(String(s || '').replace(/\//g, '-')); return isFinite(t) ? Math.max(0, 7 - Math.floor((Date.now() - t) / 864e5)) : null; }
 function mWatch() {
-  const sub = M.sub || 'watch', tabs = [['watch', '⭐ 觀察'], ['long', '📈 做多'], ['short', '📉 做空']];
-  const key = sub === 'watch' ? WATCH_KEY : WGK(sub), L = (STOCKS[key] && STOCKS[key].stocks) || [];
+  const sub = M.sub || 'watch', tabs = [['watch', '⭐ 觀察'], ['long', '📈 做多'], ['short', '📉 做空']], isWg = sub !== 'watch', nm = sub === 'long' ? '做多' : '做空';
+  const key = isWg ? WGK(sub) : WATCH_KEY, L = (STOCKS[key] && STOCKS[key].stocks) || [];
+  const btn = (code, on, label) => `<button class="m-wbtn ${on ? 'on' : ''}" onclick="event.stopPropagation();mWg('${sub}','${code}',${!on})">${label}</button>`;
+  const row = x => mStockRow(x.code, `${[x.addedAt ? `加入 ${mEsc(x.addedAt)}` : '', isWg && mDaysLeft(x.addedAt) != null ? `剩 ${mDaysLeft(x.addedAt)} 天` : '', mEsc(alertStatusTxt(x.code))].filter(Boolean).join('｜')}${isWg ? btn(x.code, true, '✕ 移出') : ''}<div style="margin-top:5px;">${alertChips(x.code, x.name || mName(x.code), true).replace('class="al-chips"', 'class="al-chips" data-big="1"')}</div>`, { name: x.name });
+  const rest = isWg ? STOCKS[WATCH_KEY].stocks.filter(x => !L.some(y => y.code === x.code)) : [];
+  const empty = isWg ? `還沒有${nm}股票，從下面的觀察清單按「＋ ${nm}」加入。` : '這裡還沒有股票。<br>請在電腦版按「📱 匯出手機用資料」，存到雲端，再到這裡按右上「📥 匯入」。';
   return `<div class="m-tabs">${tabs.map(([k, t]) => `<button class="${sub === k ? 'on' : ''}" onclick="mGo('watch','${k}')">${t}</button>`).join('')}</div>
-    <div class="m-note">加入超過 45 天的會自動移除（只在手機）｜點個股看 K 線</div>
+    <div class="m-note">${isWg ? `${nm}名單加入滿 7 天自動移除` : '加入超過 45 天的會自動移除'}（只在手機）｜點個股看 K 線</div>
     <div class="m-note">🔔 站上5日線／過前高：點一下設定，收盤後觸發會寄 email，也會出現在首頁（電腦、手機共用）</div>
-    <div class="m-sec">${L.length ? L.map(x => mStockRow(x.code, `${[x.addedAt ? `加入 ${mEsc(x.addedAt)}` : '', mEsc(alertStatusTxt(x.code))].filter(Boolean).join('｜')}<div style="margin-top:5px;">${alertChips(x.code, x.name || mName(x.code), true).replace('class="al-chips"', 'class="al-chips" data-big="1"')}</div>`, { name: x.name })).join('') : '<div class="m-empty">這裡還沒有股票。<br>請在電腦版按「📱 匯出手機用資料」，存到雲端，再到這裡按右上「📥 匯入」。</div>'}</div>`;
+    <div class="m-sec">${L.length ? L.map(row).join('') : `<div class="m-empty">${empty}</div>`}</div>
+    ${isWg ? `<div class="m-sec"><h3>從觀察清單加入</h3>${rest.length ? rest.map(x => mStockRow(x.code, btn(x.code, false, `＋ ${nm}`), { name: x.name })).join('') : `<div class="m-empty">${STOCKS[WATCH_KEY].stocks.length ? '觀察清單的股票都加進來了' : '觀察清單是空的，先到首頁搜尋個股按「☆ 加入觀察」'}</div>`}</div>` : ''}`;
 }
 
 // ── 多空選股（做多、做空、三線多頭、止跌反彈、投信作帳、均線集結）
@@ -14305,6 +14320,10 @@ function mImportPick() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
   inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; const rd = new FileReader();
     rd.onload = () => { try { const o = JSON.parse(rd.result); if (o._type !== 'stock-tracker-mobile' || !o.data) throw new Error('不是匯出的手機資料檔');
+      // 手機上自己加的做多／做空不要被匯入蓋掉：兩邊合併
+      try { if (o.data.twse_watch_groups) { const inc = JSON.parse(o.data.twse_watch_groups), cur = loadWG();
+        ['long', 'short'].forEach(id => { const A = inc[id] || []; inc[id] = (cur[id] || []).filter(x => !A.some(y => y.code === x.code)).concat(A); });
+        o.data.twse_watch_groups = JSON.stringify(inc); } } catch(e) {}
       Object.entries(o.data).forEach(([k, v]) => { if (M_KEYS_BASE.concat(M_KEYS_HOLD).includes(k)) localStorage.setItem(k, v); });
       alert(`✅ 已匯入 ${o._date} 的資料（${Object.keys(o.data).length} 項），重新整理後生效`); location.reload(); } catch(e) { alert('⚠ 匯入失敗：' + e.message); } };
     rd.readAsText(f); };
@@ -14317,7 +14336,7 @@ function mImportPick() {
   document.body.classList.add('m-mode');
   const n = mPruneWatch();
   mRender();
-  if (n) setTimeout(() => { try { saveToast(`🧹 手機上已移除 ${n} 檔加入超過 45 天的觀察個股`, true, 6000); } catch(e) {} }, 1500);
+  if (n) setTimeout(() => { try { saveToast(`🧹 手機上已移除 ${n} 檔到期的觀察／做多／做空個股`, true, 6000); } catch(e) {} }, 1500);
   // 股價抓完後重畫（首頁價格）
   let last = '';
   setInterval(() => { try { const m = loadPriceMeta(); const s = (m ? m.ts + '' : '') + '|' + ((JSON.parse(localStorage.getItem('twse_index') || 'null') || {}).ts || '') + '|' + ((JSON.parse(localStorage.getItem('twse_market') || 'null') || {}).date || ''); if (s && s !== last) { last = s; if (['heat', 'theme', 'watch'].includes(M.page) || M.page === 'home') mRender(); } } catch(e) {} }, 4000);
