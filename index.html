@@ -5799,7 +5799,7 @@ function renderMarket() {
     <div class="mk-chart-box" style="margin-top:12px;"><div class="mk-sec">指數日 K（近 ${ser.length} 日）<span class="mk-legend"><i style="background:#f5c542"></i>5 日線 <i style="background:#c080ff"></i>月線 <i style="background:#4fc3f7"></i>季線 <i class="dash" style="border-color:#00c853"></i>前波低點 <i class="dash" style="border-color:#e0a030"></i>影線低點 <b style="color:#ff4d4d;margin-left:10px;">進</b>／<b style="color:#00c853;">出</b> 操作節奏訊號 <span class="mk-bg-l" style="background:#ff9f43;height:4px;"></span>短空 <span class="mk-bg-l" style="background:#ff4d4d;height:4px;"></span>季線之下整理 <b style="color:#e0a030;margin-left:10px;font-weight:400;">▲</b> 長下影線 <b style="color:#00c853;margin-left:10px;font-weight:400;">●</b> 波段低點 <span class="mk-bg-l" style="background:rgba(0,200,83,.10)"></span>空頭續跌 <span class="mk-bg-l" style="background:rgba(224,160,48,.16)"></span>止跌觀察 <span class="mk-bg-l" style="background:rgba(79,195,247,.12)"></span>止跌反彈 <span class="mk-bg-l" style="background:rgba(255,77,77,.10)"></span>多頭回檔</span></div>
       <div id="mkChart"></div></div>
     ${posGaugeHtml(m.position)}
-    ${mkStanceHtml(m.stance)}
+    ${mkStanceHtml(m.stance, m.series)}
     ${mkForeign3Html(m.foreign3)}
     ${L.gap && L.gap.strong ? `<div class="mk-gapban" style="${L.gap.strong === 'bull' ? 'background:rgba(0,200,83,.15);border:2px solid #00c853;color:#4dff9a;' : 'background:rgba(255,77,77,.15);border:2px solid #ff4d4d;color:#ff7a7a;'}">${L.gap.title}：${L.gap.text.split('｜').slice(0, 2).join('｜')}</div>` : ''}
     ${mkChgHtml}
@@ -5842,7 +5842,28 @@ function mkMoneyColor(t, i) {
   t = t.replace(/(連買\s*\d+\s*天)/, `<b style="color:${R};">$1</b>`).replace(/(連賣\s*\d+\s*天)/, `<b style="color:${G};">$1</b>`);
   return t;
 }
-function mkStanceHtml(S) {
+// 散戶動向（使用者 12/31）：箭頭顏色＝散戶自己站哪邊（紅＝做多、綠＝做空），並算連續天數；對大盤仍是反向指標
+//  series[i][0]＝日期、[23]＝散戶小台多空比(%)
+function mkRetailHtml(f, series) {
+  const H = (series || []).filter(x => x && x[23] !== null && x[23] !== undefined);
+  if (!H.length) return '';
+  const r = +H[H.length - 1][23], p = H.length > 1 ? +H[H.length - 2][23] : null, side = v => v > 0 ? 1 : v < 0 ? -1 : 0, sd = side(r);
+  let n = 0; while (n < H.length && side(+H[H.length - 1 - n][23]) === sd) n++;
+  const col = sd > 0 ? '#ff4d4d' : sd < 0 ? '#00c853' : 'var(--t2)';
+  const word = sd > 0 ? '做多' : sd < 0 ? '做空' : '多空持平';
+  const size = Math.abs(r) >= 20 ? '大舉' : Math.abs(r) > 5 ? '' : '小幅';
+  let run = '';
+  if (sd) run = n === 1 && H.length > 1 ? `今天剛轉${sd > 0 ? '多' : '空'}（第 1 天）` : `${n === H.length ? '至少' : ''}連續 ${n} 天${word}`;
+  let chg = '';
+  if (p !== null && sd && side(p) === sd) {
+    const more = Math.abs(r) > Math.abs(p), same = Math.abs(r) === Math.abs(p);
+    let k = 0; for (let i = H.length - 1; i > 0; i--) { const a = +H[i][23], b = +H[i - 1][23]; if (same || side(a) !== sd || side(b) !== sd || (more ? Math.abs(a) <= Math.abs(b) : Math.abs(a) >= Math.abs(b))) break; k++; }
+    chg = same ? '，與前一天相同' : `，${sd > 0 ? '多單' : '空單'}比例${more ? '增加' : '減少'}${k > 1 ? `（連 ${k} 天）` : ''}`;
+  }
+  const mean = r > 5 ? '對大盤：反向看空' : r < -5 ? '對大盤：反向看多' : '對大盤：中性';
+  return `<div><b style="color:${col};">${sd > 0 ? '▲' : sd < 0 ? '▼' : '●'} 散戶${size}${word}</b>（權重 ${f.w}%）：<b style="color:${col};">${run}</b>${chg}｜小台多空比 ${r > 0 ? '+' : ''}${r}%${p !== null ? `（前一天 ${p > 0 ? '+' : ''}${p}%）` : ''}｜${mean}</div>`;
+}
+function mkStanceHtml(S, series) {
   if (!S) return '';
   const col = S.label === '偏多方' ? '#ff4d4d' : S.label === '偏空方' ? '#00c853' : '#e0a030';
   const seg = (w, bg, t) => w > 0 ? `<div style="width:${w}%;background:${bg};display:flex;align-items:center;justify-content:center;color:#fff;font-size:12.5px;font-weight:800;min-width:${w >= 6 ? 0 : 0}px;overflow:hidden;white-space:nowrap;">${w >= 6 ? t : ''}</div>` : '';
@@ -5851,7 +5872,7 @@ function mkStanceHtml(S) {
       <span style="font-size:20px;font-weight:800;color:${col};">${S.label}</span>${S.combo ? `<span style="font-size:14px;">${S.combo}</span>` : ''}</div>
     <div style="display:flex;height:24px;border-radius:6px;overflow:hidden;margin:8px 0 4px;">${seg(S.bear, '#2fb350', `空 ${S.bear}%`)}${seg(S.neu, '#5a5f73', `${S.neu}%`)}${seg(S.bull, '#e8303a', `多 ${S.bull}%`)}</div>
     <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--t3);"><span>◀ 空方</span><span>多方 ▶</span></div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 14px;margin-top:6px;font-size:13px;">${S.factors.map(f => `<div><b style="color:${f.v > 0.15 ? '#ff4d4d' : f.v < -0.15 ? '#00c853' : 'var(--t2)'};">${f.v > 0.15 ? '▲' : f.v < -0.15 ? '▼' : '●'} ${f.k}</b>（權重 ${f.w}%）：${f.t}</div>`).join('')}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 14px;margin-top:6px;font-size:13px;">${S.factors.map(f => (f.k === '散戶' && mkRetailHtml(f, series)) || `<div><b style="color:${f.v > 0.15 ? '#ff4d4d' : f.v < -0.15 ? '#00c853' : 'var(--t2)'};">${f.v > 0.15 ? '▲' : f.v < -0.15 ? '▼' : '●'} ${f.k}</b>（權重 ${f.w}%）：${f.t}</div>`).join('')}</div>
     ${fHolidayNote(_mktData && _mktData.date) ? `<div style="margin-top:6px;padding:5px 9px;border-radius:6px;background:rgba(92,200,232,.12);color:#5cc8e8;font-size:13px;font-weight:700;">${fHolidayNote(_mktData && _mktData.date)}</div>` : ''}
     <div style="font-size:11.5px;color:var(--t3);margin-top:4px;">比例＝現貨 35%、期貨 30%、散戶小台多空比（反向）20%、選擇權 15% 加權；選擇權金額遠小於期貨部位，權重較低。結算日前後（每月第三個週三）期貨、選擇權數字會因換倉失真。</div></div>`;
 }
